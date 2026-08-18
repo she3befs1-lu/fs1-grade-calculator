@@ -1,53 +1,159 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { curriculum, Subject } from './data'; 
+import React, { useState, useEffect, useMemo } from 'react';
+import { curriculum, Subject } from './data';
+import { translations, Language } from './lib/translations';
+import Header from './components/Header';
+import CustomSelect from './components/CustomSelect';
+import SubjectCard from './components/SubjectCard';
+import ResultModal from './components/ResultModal';
+import Toast from './components/Toast';
+import ScrollToTop from './components/ScrollToTop';
+import Footer from './components/Footer';
+
+interface SavedSimulation {
+  id: string;
+  date: string;
+  majorKey: string;
+  majorName: string;
+  year: string;
+  semester: string;
+  gpa: number;
+  totalCredits: number;
+  isPassing: boolean;
+  grades: Record<string, number>;
+}
 
 export default function Home() {
-  // --- STATE ---
+  // --- UI & Language State ---
+  const [lang, setLang] = useState<Language>('EN');
+  const [pageStep, setPageStep] = useState<'select' | 'input'>('select');
+
+  // --- Curriculum Selection State ---
   const [selectedMajor, setSelectedMajor] = useState<string>('biology');
   const [selectedYear, setSelectedYear] = useState<string>('L1');
   const [selectedSemester, setSelectedSemester] = useState<string>('S1');
-  const [view, setView] = useState<'home' | 'calculator'>('home');
-  const [showResult, setShowResult] = useState(false);
+
+  // --- Search & Input State ---
+  const [searchTerm, setSearchTerm] = useState<string>('');
   const [grades, setGrades] = useState<Record<string, number>>({});
-  const [finalScore, setFinalScore] = useState<number>(0);
+  const [showResultModal, setShowResultModal] = useState<boolean>(false);
+  const [finalScoreOn20, setFinalScoreOn20] = useState<number>(0);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // --- HELPERS (With Safety Checks) ---
-  // Fallback to biology if selection is invalid
+  // --- Saved Simulations ---
+  const [savedSimulations, setSavedSimulations] = useState<SavedSimulation[]>([]);
+
+  // Load language and saved simulations from localStorage
+  useEffect(() => {
+    try {
+      const savedLang = localStorage.getItem('Lu_grade_lang') as Language;
+      if (savedLang === 'EN' || savedLang === 'FR') {
+        setLang(savedLang);
+      }
+      const savedSims = localStorage.getItem('Lu_saved_simulations');
+      if (savedSims) {
+        setSavedSimulations(JSON.parse(savedSims));
+      }
+    } catch (e) {
+      console.error('Error loading localStorage data', e);
+    }
+  }, []);
+
+  const handleLangChange = (newLang: Language) => {
+    setLang(newLang);
+    try {
+      localStorage.setItem('Lu_grade_lang', newLang);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+  };
+
+  // Auto-dismiss toast timer
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
+
+  const t = translations[lang];
+
+  // --- Curriculum Helpers ---
   const currentMajor = curriculum[selectedMajor] || curriculum['biology'] || Object.values(curriculum)[0];
-  
-  if (!currentMajor) {
-    return <div className="p-10 text-center">Error: Major data not found. Please check data.ts</div>;
-  }
-
-  const yearsList = Object.keys(currentMajor.years);
+  const yearsList = Object.keys(currentMajor?.years || {});
   const showYearSelector = yearsList.length > 1;
+  const safeYear = currentMajor?.years[selectedYear] ? selectedYear : yearsList[0];
 
-  // Ensure selectedYear exists
-  const safeYear = currentMajor.years[selectedYear] ? selectedYear : yearsList[0];
-  
-  const rawSemesters = Object.keys(currentMajor.years[safeYear] || {});
-  const semestersList = rawSemesters.length > 1 
-    ? [...rawSemesters, "Annual (S1 + S2)"] 
+  const rawSemesters = Object.keys(currentMajor?.years[safeYear] || {});
+  const semestersList = rawSemesters.length > 1
+    ? [...rawSemesters, 'Annual (S1 + S2)']
     : rawSemesters;
 
-  // Ensure selectedSemester exists
-  const safeSemester = (semestersList.includes(selectedSemester) || selectedSemester === "Annual (S1 + S2)")
-    ? selectedSemester 
+  const safeSemester = (semestersList.includes(selectedSemester) || selectedSemester === 'Annual (S1 + S2)')
+    ? selectedSemester
     : rawSemesters[0];
 
-  let subjects: Subject[] = [];
-  if (safeSemester === "Annual (S1 + S2)") {
-    rawSemesters.forEach(sem => {
-      const semSubjects = currentMajor.years[safeYear]?.[sem] || [];
-      subjects = [...subjects, ...semSubjects];
-    });
-  } else {
-    subjects = currentMajor.years[safeYear]?.[safeSemester] || [];
-  }
+  // Derive subjects list
+  const subjects: Subject[] = useMemo(() => {
+    if (!currentMajor || !currentMajor.years[safeYear]) return [];
+    if (safeSemester === 'Annual (S1 + S2)') {
+      let combined: Subject[] = [];
+      rawSemesters.forEach((sem) => {
+        const semSubs = currentMajor.years[safeYear]?.[sem] || [];
+        combined = [...combined, ...semSubs];
+      });
+      return combined;
+    }
+    return currentMajor.years[safeYear]?.[safeSemester] || [];
+  }, [currentMajor, safeYear, safeSemester, rawSemesters]);
 
-  // --- HANDLERS ---
+  // Filtered subjects based on search term
+  const filteredSubjects = useMemo(() => {
+    const query = searchTerm.toLowerCase().trim();
+    if (!query) return subjects;
+    return subjects.filter(
+      (sub) =>
+        sub.name.toLowerCase().includes(query) ||
+        sub.code.toLowerCase().includes(query)
+    );
+  }, [subjects, searchTerm]);
+
+  // Total credits
+  const totalCredits = useMemo(() => {
+    return subjects.reduce((sum, sub) => sum + (sub.credits || 0), 0);
+  }, [subjects]);
+
+  // Live calculation stats
+  const enteredCount = useMemo(() => {
+    return subjects.filter((s) => grades[s.code] !== undefined && grades[s.code] !== null && !isNaN(grades[s.code])).length;
+  }, [subjects, grades]);
+
+  const enteredCredits = useMemo(() => {
+    return subjects.reduce((sum, s) => {
+      const g = grades[s.code];
+      return (g !== undefined && g !== null && !isNaN(g)) ? sum + s.credits : sum;
+    }, 0);
+  }, [subjects, grades]);
+
+  const liveGpa = useMemo(() => {
+    if (enteredCredits === 0) return 0;
+    let weighted = 0;
+    subjects.forEach((s) => {
+      const g = grades[s.code];
+      if (g !== undefined && g !== null && !isNaN(g)) {
+        weighted += g * s.credits;
+      }
+    });
+    return (weighted / enteredCredits) / 5;
+  }, [subjects, grades, enteredCredits]);
+
+  const progressPercentage = subjects.length > 0 ? Math.round((enteredCount / subjects.length) * 100) : 0;
+
+  // Handle Major Change
   const handleMajorChange = (majorKey: string) => {
     setSelectedMajor(majorKey);
     const newMajor = curriculum[majorKey];
@@ -57,217 +163,463 @@ export default function Home() {
       const firstSem = Object.keys(newMajor.years[firstYear])[0];
       setSelectedYear(firstYear);
       setSelectedSemester(firstSem);
+      setGrades({});
     }
   };
 
+  // Handle Grade Change per subject
   const handleGradeChange = (code: string, value: string) => {
+    if (value === '') {
+      setGrades((prev) => {
+        const copy = { ...prev };
+        delete copy[code];
+        return copy;
+      });
+      return;
+    }
     let num = parseFloat(value);
     if (num > 100) num = 100;
     if (num < 0) num = 0;
     setGrades((prev) => ({ ...prev, [code]: isNaN(num) ? 0 : num }));
   };
 
+  // Calculate Result
   const calculateResult = () => {
     let totalWeighted = 0;
-    let totalCredits = 0;
+    let creditsCount = 0;
+
     subjects.forEach((sub) => {
       const grade = grades[sub.code] || 0;
       totalWeighted += grade * sub.credits;
-      totalCredits += sub.credits;
+      creditsCount += sub.credits;
     });
-    if (totalCredits > 0) {
-      const resultOn20 = (totalWeighted / totalCredits) / 5;
-      setFinalScore(resultOn20);
-      setShowResult(true);
+
+    if (creditsCount > 0) {
+      const scoreOn20 = (totalWeighted / creditsCount) / 5;
+      setFinalScoreOn20(scoreOn20);
+      setShowResultModal(true);
     }
   };
 
-  const resetCalculator = () => {
-    setShowResult(false);
-    setView('home');
+  // Reset entire simulator
+  const handleResetCalculator = () => {
+    setShowResultModal(false);
     setGrades({});
+    setPageStep('select');
+    setSearchTerm('');
   };
 
-  // --- RENDER ---
+  // Save Simulation to LocalStorage
+  const handleSaveSimulation = () => {
+    const newSim: SavedSimulation = {
+      id: Date.now().toString(),
+      date: new Date().toLocaleDateString(lang === 'FR' ? 'fr-FR' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+      majorKey: selectedMajor,
+      majorName: currentMajor.name,
+      year: safeYear,
+      semester: safeSemester,
+      gpa: finalScoreOn20,
+      totalCredits,
+      isPassing: finalScoreOn20 >= 10,
+      grades: { ...grades },
+    };
+
+    const updated = [newSim, ...savedSimulations];
+    setSavedSimulations(updated);
+    try {
+      localStorage.setItem('Lu_saved_simulations', JSON.stringify(updated));
+      showToast(t.savedSuccessToast);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Major Options for CustomSelect
+  const majorOptions = useMemo(() => {
+    return Object.keys(curriculum).map((key) => ({
+      value: key,
+      label: curriculum[key].name,
+    }));
+  }, []);
+
+  // Year Options for CustomSelect
+  const yearOptions = useMemo(() => {
+    return yearsList.map((y) => ({
+      value: y,
+      label: y,
+    }));
+  }, [yearsList]);
+
+  // Semester Options for CustomSelect
+  const semesterOptions = useMemo(() => {
+    return semestersList.map((s) => ({
+      value: s,
+      label: s,
+    }));
+  }, [semestersList]);
+
+  // Calculate live weighted score for stats
+  const currentWeightedTotal = useMemo(() => {
+    return subjects.reduce((sum, sub) => sum + ((grades[sub.code] || 0) * sub.credits), 0);
+  }, [subjects, grades]);
+
   return (
-    <>
-      {/* === VIEW 1: HOME SELECTION === */}
-      {view === 'home' && (
-        <div className="page-section">
-          
-          <img src="/logo.png" alt="Logo" className="hero-logo" />
-          
-          <div className="hero-text">
-            <h1>Faculty Grade Tool</h1>
-            <p>Official Grade Simulator for the Faculty of Sciences.</p>
-          </div>
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: 'var(--bg-body)' }}>
+      {/* Single-Page Header without nav tabs */}
+      <Header
+        lang={lang}
+        setLang={handleLangChange}
+      />
 
-          {/* --- UPDATED ABOUT CARD --- */}
-          <div className="card" style={{ borderLeft: '4px solid var(--accent)', padding: '20px' }}>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '1rem', color: 'var(--primary)' }}>About this Tool</h3>
-            <p style={{ margin: '0 0 12px 0', fontSize: '0.85rem', color: 'var(--text-gray)', lineHeight: 1.5 }}>
-              Calculate your semester or annual average (GPA). Select "Annual" to simulate your full year result.
-            </p>
-            
-            {/* Arabic Signature Section */}
-            <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '10px', marginTop: '10px' }}>
-              <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: 'bold', color: '#15803d' }}>
-                تقدمة شعبة كلية العلوم
-              </p>
-              <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: '#15803d' }}>
-                #خدمتكم_شرف_لنا 💚
-              </p>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="input-group">
-              <label>Select Major</label>
-              <select value={selectedMajor} onChange={(e) => handleMajorChange(e.target.value)}>
-                {Object.keys(curriculum).map((key) => (
-                  <option key={key} value={key}>{curriculum[key].name}</option>
-                ))}
-              </select>
-            </div>
-            
-            {showYearSelector && (
-              <div className="input-group">
-                <label>Select Year</label>
-                <select value={safeYear} onChange={(e) => setSelectedYear(e.target.value)}>
-                  {yearsList.map((year) => (
-                    <option key={year} value={year}>{year}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="input-group">
-              <label>Select Period</label>
-              <select value={safeSemester} onChange={(e) => setSelectedSemester(e.target.value)}>
-                {semestersList.map((sem) => (
-                  <option key={sem} value={sem}>{sem}</option>
-                ))}
-              </select>
-            </div>
-
-            <button className="btn btn-primary" onClick={() => setView('calculator')}>
-              Start Calculation
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* === VIEW 2: CALCULATOR === */}
-      {view === 'calculator' && (
-        <div className="page-section">
-          
-          <div className="calc-header">
-            <img src="/logo.png" className="mini-logo" alt="logo" />
-            <div>
-              <h2 style={{ margin: 0, fontSize: '1rem', color: 'var(--primary)' }}>{currentMajor.name}</h2>
-              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-gray)' }}>{safeYear} - {safeSemester}</p>
-            </div>
-          </div>
-
-          <div className="subject-list" style={{ marginBottom: '100px' }}>
-            {subjects.map((sub) => (
-              <div key={sub.code} className="subject-item">
-                <div className="sub-details">
-                  <div className="sub-badges">
-                    <span className="sub-code">{sub.code}</span>
-                    <span className="sub-credits">Credits: {sub.credits}</span>
-                  </div>
-                  <span className="sub-name">{sub.name}</span>
+      <main className="container" style={{ flexGrow: 1, paddingBottom: pageStep === 'input' ? '140px' : '40px' }}>
+        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+          {/* Step 1: Selection & Configuration Card */}
+          {pageStep === 'select' && (
+            <div className="card card-animate" style={{ padding: '24px 22px' }}>
+              <div style={{ marginBottom: '20px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    backgroundColor: 'var(--accent-light)',
+                    padding: '10px 16px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid rgba(37, 99, 235, 0.15)',
+                  }}
+                >
+                  <span
+                    style={{
+                      color: 'var(--accent-primary)',
+                      fontWeight: 800,
+                      fontSize: '0.78rem',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.04em',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    {t.tipTitle}
+                  </span>
+                  <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 600 }}>
+                    {t.tipText}
+                  </span>
                 </div>
-                <div className="grade-input-wrapper">
-                  <input 
-                    type="number" 
-                    className="grade-input" 
-                    placeholder="-" 
-                    inputMode="decimal"
-                    value={grades[sub.code] === 0 ? '' : grades[sub.code]}
-                    onChange={(e) => handleGradeChange(sub.code, e.target.value)}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {/* Major Select */}
+                <CustomSelect
+                  label={t.selectMajor}
+                  options={majorOptions}
+                  value={selectedMajor}
+                  onChange={handleMajorChange}
+                  searchable={true}
+                  placeholder={t.selectPlaceholder}
+                  searchPlaceholder={t.searchSelectPlaceholder}
+                  noResultsText={t.noSelectMatches}
+                />
+
+                {/* Year Select (if applicable) */}
+                {showYearSelector && (
+                  <CustomSelect
+                    label={t.selectYear}
+                    options={yearOptions}
+                    value={safeYear}
+                    onChange={setSelectedYear}
+                    placeholder={t.selectPlaceholder}
+                    searchPlaceholder={t.searchSelectPlaceholder}
+                    noResultsText={t.noSelectMatches}
                   />
-                  <div className="input-hint">/ 100</div>
+                )}
+
+                {/* Period / Semester Select */}
+                <CustomSelect
+                  label={t.selectPeriod}
+                  options={semesterOptions}
+                  value={safeSemester}
+                  onChange={setSelectedSemester}
+                  placeholder={t.selectPlaceholder}
+                  searchPlaceholder={t.searchSelectPlaceholder}
+                  noResultsText={t.noSelectMatches}
+                />
+
+                {/* Curriculum Overview Preview Strip */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '12px 16px',
+                    backgroundColor: 'var(--bg-toggle)',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--border-color)',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                    color: 'var(--text-secondary)',
+                    marginTop: '2px',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                    </svg>
+                    {subjects.length} {t.courses}
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent-primary)' }}>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                    </svg>
+                    {totalCredits} {t.credits}
+                  </span>
+                </div>
+
+                {/* Start Button */}
+                <button
+                  className="btn-premium"
+                  style={{ marginTop: '8px', height: '48px' }}
+                  onClick={() => setPageStep('input')}
+                >
+                  <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                  {t.startCalculation} ({subjects.length} {t.allSubjects})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Step 2: Subject Rows & Interactive Calculation */}
+          {pageStep === 'input' && (
+            <div className="card-animate">
+              {/* Active Selection Summary Card with Progress & Live GPA */}
+              <div
+                className="card"
+                style={{
+                  padding: '18px 20px',
+                  marginBottom: '18px',
+                  backgroundColor: 'var(--bg-surface)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+                    <div className="badge-group" style={{ marginBottom: '6px' }}>
+                      <span className="badge subject">{safeYear}</span>
+                      <span className="badge sem">{safeSemester}</span>
+                      <span className="badge code">{totalCredits} {t.credits}</span>
+                      {enteredCount > 0 && (
+                        <span className="live-gpa-badge">
+                          {t.projectedGpa}: {liveGpa.toFixed(2)} / 20
+                        </span>
+                      )}
+                    </div>
+                    <h2 style={{ fontSize: '1.2rem', fontWeight: 900, color: 'var(--text-main)', margin: 0 }}>
+                      {currentMajor.name}
+                    </h2>
+                  </div>
+
+                  <button
+                    onClick={() => setPageStep('select')}
+                    className="btn-preview"
+                    style={{ height: '38px', fontSize: '0.85rem', padding: '0 14px', flexShrink: 0 }}
+                  >
+                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    {t.back}
+                  </button>
+                </div>
+
+                {/* Progress Bar & Counter */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    <span>{enteredCount} / {subjects.length} {t.gradesEntered}</span>
+                    <span>{progressPercentage}%</span>
+                  </div>
+                  <div className="calc-progress-container">
+                    <div className="calc-progress-fill" style={{ width: `${progressPercentage}%` }} />
+                  </div>
                 </div>
               </div>
-            ))}
-             {subjects.length === 0 && (
-                 <p style={{textAlign:'center', color:'#999', marginTop: '20px'}}>No subjects found for this selection.</p>
-              )}
-          </div>
 
-          <div style={{ 
-            position: 'fixed', 
-            bottom: '20px', 
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: 'calc(100% - 32px)',
-            maxWidth: '480px',
-            backgroundColor: 'white',
-            padding: '12px 16px', 
-            borderRadius: '16px',
-            boxShadow: '0 10px 25px -5px rgba(0,0,0,0.15), 0 4px 10px -3px rgba(0,0,0,0.1)',
-            border: '1px solid #e2e8f0',
-            zIndex: 50,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px'
-          }}>
-            <button 
-              className="btn btn-outline" 
-              style={{ margin: 0, border: 'none', background: '#f1f5f9', color: '#64748b', flex: '1' }}
-              onClick={() => setView('home')}
-            >
-              Cancel
-            </button>
-            <button 
-              className="btn btn-primary" 
-              style={{ flex: '2', boxShadow: 'none' }}
-              onClick={calculateResult}
-            >
-              Show Results
-            </button>
-          </div>
-        </div>
-      )}
+              {/* Search Bar */}
+              <div className="search-wrapper" style={{ marginBottom: '18px' }}>
+                <svg className="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                  type="text"
+                  className="search-input"
+                  placeholder={t.searchSubject}
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+                {searchTerm && (
+                  <button
+                    onClick={() => setSearchTerm('')}
+                    style={{
+                      position: 'absolute',
+                      right: '14px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--text-tertiary)',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                      fontSize: '1.1rem',
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
 
-      {/* === VIEW 3: RESULT OVERLAY === */}
-      {showResult && (
-        <div className="result-overlay">
-          <div className="result-card">
-            <h2 style={{ margin: '0 0 20px 0', color: 'var(--text-dark)' }}>
-              {safeSemester.includes("Annual") ? "Annual Result" : "Semester Result"}
-            </h2>
-            
-            <div className="score-circle" style={{ borderColor: finalScore >= 10 ? 'var(--secondary)' : 'var(--primary)' }}>
-              <span className="final-score" style={{ color: finalScore >= 10 ? 'var(--secondary)' : 'var(--primary)' }}>
-                {finalScore.toFixed(2)}
-              </span>
-              <span className="score-label">OUT OF 20</span>
+              {/* Subject Cards List with generous spacing */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {filteredSubjects.map((sub) => (
+                  <SubjectCard
+                    key={sub.code}
+                    subject={sub}
+                    grade={grades[sub.code]}
+                    onChange={handleGradeChange}
+                    lang={lang}
+                  />
+                ))}
+
+                {filteredSubjects.length === 0 && (
+                  <div
+                    className="card"
+                    style={{
+                      textAlign: 'center',
+                      padding: '40px 20px',
+                      color: 'var(--text-secondary)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <svg
+                      width="36"
+                      height="36"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      style={{ color: 'var(--text-tertiary)' }}
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <p style={{ fontWeight: 600, fontSize: '0.95rem', margin: 0 }}>{t.noSubjectsFound}</p>
+                    <button
+                      onClick={() => setSearchTerm('')}
+                      className="btn-secondary btn-preview"
+                      style={{ fontSize: '0.85rem', padding: '8px 16px' }}
+                    >
+                      {t.clearSearch}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Generous bottom spacer so the last subject card is 100% visible and accessible */}
+              <div style={{ height: '100px', width: '100%', pointerEvents: 'none' }} aria-hidden="true" />
+
+              {/* Floating Bottom Calculation Bar */}
+              <div
+                style={{
+                  position: 'fixed',
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  zIndex: 40,
+                  background: 'var(--bg-surface-glass)',
+                  backdropFilter: 'blur(16px)',
+                  WebkitBackdropFilter: 'blur(16px)',
+                  borderTop: '1px solid var(--border-color)',
+                  padding: '14px 20px',
+                  paddingBottom: 'max(14px, env(safe-area-inset-bottom))',
+                  boxShadow: '0 -6px 25px rgba(0, 0, 0, 0.08)',
+                }}
+              >
+                <div
+                  style={{
+                    maxWidth: '640px',
+                    margin: '0 auto',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '14px',
+                  }}
+                >
+                  <button
+                    onClick={() => setPageStep('select')}
+                    className="btn-secondary btn-premium"
+                    style={{ flex: 1, padding: '12px', height: '48px' }}
+                  >
+                    {t.back}
+                  </button>
+
+                  <button
+                    onClick={calculateResult}
+                    className="btn-premium"
+                    style={{ flex: 2, padding: '12px', height: '48px', fontSize: '1rem' }}
+                  >
+                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    {t.showResults}
+                  </button>
+                </div>
+              </div>
             </div>
-
-            <div className={`status-badge ${finalScore >= 10 ? 'pass' : 'fail'}`}>
-              {finalScore >= 10 ? 'PASSING' : 'FAILING'}
-            </div>
-
-            <p style={{ color: 'var(--text-gray)', fontSize: '0.85rem', marginBottom: '25px', lineHeight: 1.5 }}>
-              This score is a simulation based on the grades you entered.
-            </p>
-
-            <button className="btn btn-primary" onClick={() => setShowResult(false)}>
-              Adjust Grades
-            </button>
-            <button 
-              className="btn btn-outline" 
-              style={{ border: 'none' }}
-              onClick={resetCalculator}
-            >
-              Start Over
-            </button>
-          </div>
+          )}
         </div>
-      )}
-    </>
+      </main>
+
+      {/* Result Simulation Modal */}
+      <ResultModal
+        isOpen={showResultModal}
+        onClose={() => setShowResultModal(false)}
+        finalScoreOn20={finalScoreOn20}
+        totalCredits={totalCredits}
+        totalWeightedScore={currentWeightedTotal}
+        periodLabel={`${safeYear} • ${safeSemester}`}
+        majorName={currentMajor.name}
+        lang={lang}
+        onStartOver={handleResetCalculator}
+        onSaveSimulation={handleSaveSimulation}
+        showToast={showToast}
+      />
+
+      {/* Toast Notification */}
+      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+
+      {/* Floating Scroll to Top */}
+      <ScrollToTop />
+
+      {/* Footer matching studyflowlib */}
+      <Footer lang={lang} />
+    </div>
   );
 }
