@@ -40,7 +40,7 @@ const L1_CSVT = {
     { code: "C1102", name: "Organic Chemistry", credits: 6 },
     { code: "C1103", name: "Chemistry of Solutions", credits: 6 },
     { code: "P1105", name: "Elec, Mag & Optics", credits: 6 },
-    { code: "M1106", name: "Linear Algebra I", credits: 3 },
+    { code: "M1111", name: "Linear Algebra I", credits: 3 },
     { code: "S1100", name: "Statistics", credits: 3 },
     { code: "B1103", name: "Ecology & Geology", credits: 3 },
     { code: "B1105", name: "A Repro & Embryology", credits: 3 },
@@ -339,8 +339,7 @@ biology: {
           { code: "I2205", name: "Graph Theory", credits: 3 },
           { code: "S2250", name: "Introduction to Probability", credits: 4 },
           { code: "M2250", name: "Mathematics for Computer Science", credits: 3 },
-          { code: "Elec1", name: "Elective 1 (M2251 / I2231 / I2232)", credits: 3 },
-          { code: "Elec2", name: "Elective 2 (M2251 / I2231 / I2232)", credits: 3 }
+          { code: "Elec1", name: "Elective 1 (I2231 / I2235)", credits: 3 }
        ],
         "S4": [
           { code: "I2206", name: "Data Structures", credits: 5 },
@@ -349,7 +348,7 @@ biology: {
           { code: "I2209", name: "Logical Programming", credits: 4 },
           { code: "I2210", name: "Database I", credits: 5 },
           { code: "I2211", name: "Object Oriented Programming", credits: 5 },
-          { code: "I2233/I2234", name: "Computer Graphics /Image Processing (Elective)", credits: 3 }
+          { code: "I2236", name: "(Elective)", credits: 3 }
         ]
       },
       "L3": {
@@ -361,26 +360,20 @@ biology: {
           { code: "I3305", name: "GUI and Applications", credits: 3 },
           { code: "I3306", name: "Database II", credits: 3 },
           { code: "DHR300", name: "Human Rights", credits: 3 },
-          { code: "I3350/I3351", name: "Mobile App Development/Systems Administration (Elective)", credits: 5 }
+          { code: "I3350", name: "Mobile App Development", credits: 5 }
         ],
         "S6": [
           { code: "I3307", name: "Theory of Languages", credits: 4 },
           { code: "I3308", name: "Project", credits: 4 },
           { code: "L3300", name: "Foreign Language", credits: 3 },
-          { code: "S3306", name: "Probability Theory", credits: 4 },
-          { code: "S3355", name: "Generalized Linear Model", credits: 3 },
+          { code: "I334 ", name: "I334", credits: 6 },
+          { code: "I3340 ", name: "I3340", credits: 4 },
           
           // Pick 2 of 4 (Courses are 3 credits each) - We can represent this as one block for simplicity or two generic slots
           // To keep it simple like your S5 request, we can group them:
           { code: "I333x", name: "Elective 1 (Project Mgmt / Society / New Gen Lang / Image Synthesis)", credits: 3 },
           { code: "I333y", name: "Elective 2 (Project Mgmt / Society / New Gen Lang / Image Synthesis)", credits: 3 },
-
-          // Pick 1 of 2 (4 credits)
-          { code: "I3340/I3341", name: "Parallel Programming / Advanced Algorithms (Elective)", credits: 4 },
-
-          // Pick 6 ECTS total (Either one 6-credit course OR two 3-credit courses)
-          // Since the calculator sums credits, we can offer the user a generic "Optional Elective Block" of 6 credits
-          { code: "I334x", name: "Optional Elective Block (Logic / Env / Sim & Model)", credits: 6 }
+          { code: "I333z", name: "Elective 3 (Project Mgmt / Society / New Gen Lang / Image Synthesis)", credits: 3 }
         ]
       }
     }
