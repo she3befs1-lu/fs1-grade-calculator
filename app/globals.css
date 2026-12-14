@@ -455,6 +455,83 @@ body {
   border-left: 4px solid var(--danger);
 }
 
+.both-inputs-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* --- Mode Selection Cards & Switcher --- */
+.mode-option-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background-color: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mode-option-card:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-light);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.mode-option-card:active {
+  transform: scale(0.99);
+}
+
+.mode-option-card.active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-light);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.mode-option-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-toggle);
+  color: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-option-card:hover .mode-option-icon,
+.mode-option-card.active .mode-option-icon {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.mode-segmented-control {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mode-segmented-control button {
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 6px;
+  line-height: 1.2;
+}
+
+.mode-segmented-sub {
+  font-size: 0.66rem;
+  font-weight: 700;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
 .grade-input-box {
   width: 90px;
   height: 44px;
@@ -1008,6 +1085,37 @@ body {
   .scroll-top-fab {
     bottom: 20px;
     right: 20px;
+  }
+}
+
+@media (max-width: 540px) {
+  .subject-card-both {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .subject-card-both .both-inputs-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border-color);
+  }
+
+  .subject-card-both .grade-input-group-compact {
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .subject-card-both .grade-input-compact {
+    width: 100% !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .mode-segmented-control {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

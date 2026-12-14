@@ -66,6 +66,40 @@ export interface Translations {
   selectPlaceholder: string;
   searchSelectPlaceholder: string;
   noSelectMatches: string;
+  // Calculation Modes (Partiel 30% / Final 70% / Both / Full)
+  chooseModeTitle: string;
+  chooseModeSubtitle: string;
+  modePartielLabel: string;
+  modePartielShort: string;
+  modePartielBadge: string;
+  modePartielDesc: string;
+  modeFinalLabel: string;
+  modeFinalShort: string;
+  modeFinalBadge: string;
+  modeFinalDesc: string;
+  modeBothLabel: string;
+  modeBothShort: string;
+  modeBothBadge: string;
+  modeBothDesc: string;
+  modeFullLabel: string;
+  modeFullShort: string;
+  modeFullBadge: string;
+  modeFullDesc: string;
+  calculationModeLabel: string;
+  partielInputLabel: string;
+  finalInputLabel: string;
+  subjectTotalLabel: string;
+  needFinalToPass: string;
+  partielResultTitle: string;
+  finalResultTitle: string;
+  partielAvgLabel: string;
+  finalAvgLabel: string;
+  neededFinalPassLabel: string;
+  partielPassMessage: string;
+  partielFailMessage: string;
+  finalPassMessage: string;
+  finalFailMessage: string;
+  cancel: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -135,6 +169,39 @@ export const translations: Record<Language, Translations> = {
     selectPlaceholder: 'Select...',
     searchSelectPlaceholder: 'Search...',
     noSelectMatches: 'No matches found',
+    chooseModeTitle: 'Choose Calculation Mode',
+    chooseModeSubtitle: 'Each subject (/100) is split into Partiel (30%) and Final (70%). Select what you want to calculate:',
+    modePartielLabel: 'Partiel Only',
+    modePartielShort: 'Partiel',
+    modePartielBadge: '30% • /30',
+    modePartielDesc: 'Enter Partiel grades out of 30. View your Partiel GPA and the Final score needed to pass.',
+    modeFinalLabel: 'Final Only',
+    modeFinalShort: 'Final',
+    modeFinalBadge: '70% • /70',
+    modeFinalDesc: 'Enter Final exam grades out of 70 to calculate your Final average and GPA.',
+    modeBothLabel: 'Partiel + Final (Both)',
+    modeBothShort: 'Both',
+    modeBothBadge: '30% + 70%',
+    modeBothDesc: 'Enter both Partiel (/30) and Final (/70) together for a complete /100 calculation.',
+    modeFullLabel: 'Full Subject Grade',
+    modeFullShort: 'Full /100',
+    modeFullBadge: '100% • /100',
+    modeFullDesc: 'Enter each subject’s combined final grade directly out of 100.',
+    calculationModeLabel: 'Mode',
+    partielInputLabel: 'Partiel',
+    finalInputLabel: 'Final',
+    subjectTotalLabel: 'Total',
+    needFinalToPass: 'Need {score}/70 Final',
+    partielResultTitle: 'Partiel Result (30%)',
+    finalResultTitle: 'Final Result (70%)',
+    partielAvgLabel: 'Partiel Avg (/30)',
+    finalAvgLabel: 'Final Avg (/70)',
+    neededFinalPassLabel: 'Final Needed to Pass',
+    partielPassMessage: 'Great Partiel score! Your normalized Partiel average is above 10/20.',
+    partielFailMessage: 'Your Partiel average is below 10/20. Check the Final average needed below to reach 50/100.',
+    finalPassMessage: 'Strong Final exam performance! Your normalized Final average is above 10/20.',
+    finalFailMessage: 'Your normalized Final average is below 10/20.',
+    cancel: 'Cancel',
   },
   FR: {
     title: 'Calculateur de',
@@ -202,5 +269,38 @@ export const translations: Record<Language, Translations> = {
     selectPlaceholder: 'Sélectionner...',
     searchSelectPlaceholder: 'Rechercher...',
     noSelectMatches: 'Aucun résultat trouvé',
+    chooseModeTitle: 'Choisir le Mode de Calcul',
+    chooseModeSubtitle: 'Chaque matière (/100) est divisée en Partiel (30%) et Final (70%). Choisissez quoi calculer :',
+    modePartielLabel: 'Partiel Uniquement',
+    modePartielShort: 'Partiel',
+    modePartielBadge: '30% • /30',
+    modePartielDesc: 'Saisissez vos notes de Partiel sur 30. Voyez votre moyenne et la note requise au Final.',
+    modeFinalLabel: 'Final Uniquement',
+    modeFinalShort: 'Final',
+    modeFinalBadge: '70% • /70',
+    modeFinalDesc: 'Saisissez vos notes d’Examen Final sur 70 pour calculer votre moyenne du Final.',
+    modeBothLabel: 'Partiel + Final (Les Deux)',
+    modeBothShort: 'Les deux',
+    modeBothBadge: '30% + 70%',
+    modeBothDesc: 'Saisissez le Partiel (/30) et le Final (/70) ensemble pour le calcul complet sur 100.',
+    modeFullLabel: 'Note Complète (/100)',
+    modeFullShort: 'Total /100',
+    modeFullBadge: '100% • /100',
+    modeFullDesc: 'Saisissez directement la note finale globale de chaque matière sur 100.',
+    calculationModeLabel: 'Mode',
+    partielInputLabel: 'Partiel',
+    finalInputLabel: 'Final',
+    subjectTotalLabel: 'Total',
+    needFinalToPass: '{score}/70 requis au Final',
+    partielResultTitle: 'Résultat Partiel (30%)',
+    finalResultTitle: 'Résultat Final (70%)',
+    partielAvgLabel: 'Moy. Partiel (/30)',
+    finalAvgLabel: 'Moy. Final (/70)',
+    neededFinalPassLabel: 'Final Requis pour Admis',
+    partielPassMessage: 'Bon résultat au Partiel ! Votre moyenne normalisée dépasse 10/20.',
+    partielFailMessage: 'Votre moyenne au Partiel est sous 10/20. Consultez la note requise au Final ci-dessous.',
+    finalPassMessage: 'Excellente performance au Final ! Votre moyenne normalisée dépasse 10/20.',
+    finalFailMessage: 'Votre moyenne normalisée au Final est inférieure à 10/20.',
+    cancel: 'Annuler',
   },
 };

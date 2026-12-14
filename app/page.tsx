@@ -6,10 +6,19 @@ import { translations, Language } from './lib/translations';
 import Header from './components/Header';
 import CustomSelect from './components/CustomSelect';
 import SubjectCard from './components/SubjectCard';
+import ModeSelectModal from './components/ModeSelectModal';
 import ResultModal from './components/ResultModal';
 import Toast from './components/Toast';
 import ScrollToTop from './components/ScrollToTop';
 import Footer from './components/Footer';
+import {
+  CalculationMode,
+  CalculationResult,
+  computeFinalResult,
+  computeLiveStats,
+  formatScore,
+  parseClampedGrade,
+} from './lib/calculations';
 
 interface SavedSimulation {
   id: string;
@@ -18,10 +27,13 @@ interface SavedSimulation {
   majorName: string;
   year: string;
   semester: string;
+  mode?: CalculationMode;
   gpa: number;
   totalCredits: number;
   isPassing: boolean;
   grades: Record<string, number>;
+  partielGrades?: Record<string, number>;
+  finalGrades?: Record<string, number>;
 }
 
 export default function Home() {
@@ -35,10 +47,14 @@ export default function Home() {
   const [selectedSemester, setSelectedSemester] = useState<string>('S1');
 
   // --- Search & Input State ---
+  const [calcMode, setCalcMode] = useState<CalculationMode>('both');
+  const [showModeModal, setShowModeModal] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [grades, setGrades] = useState<Record<string, number>>({});
+  const [fullGrades, setFullGrades] = useState<Record<string, number>>({});
+  const [partielGrades, setPartielGrades] = useState<Record<string, number>>({});
+  const [finalGrades, setFinalGrades] = useState<Record<string, number>>({});
   const [showResultModal, setShowResultModal] = useState<boolean>(false);
-  const [finalScoreOn20, setFinalScoreOn20] = useState<number>(0);
+  const [calcResult, setCalcResult] = useState<CalculationResult | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // --- Saved Simulations ---
@@ -88,10 +104,14 @@ export default function Home() {
   const showYearSelector = yearsList.length > 1;
   const safeYear = currentMajor?.years[selectedYear] ? selectedYear : yearsList[0];
 
-  const rawSemesters = Object.keys(currentMajor?.years[safeYear] || {});
-  const semestersList = rawSemesters.length > 1
-    ? [...rawSemesters, 'Annual (S1 + S2)']
-    : rawSemesters;
+  const rawSemesters = useMemo(
+    () => Object.keys(currentMajor?.years[safeYear] || {}),
+    [currentMajor, safeYear]
+  );
+  const semestersList = useMemo(
+    () => (rawSemesters.length > 1 ? [...rawSemesters, 'Annual (S1 + S2)'] : rawSemesters),
+    [rawSemesters]
+  );
 
   const safeSemester = (semestersList.includes(selectedSemester) || selectedSemester === 'Annual (S1 + S2)')
     ? selectedSemester
@@ -127,31 +147,16 @@ export default function Home() {
     return subjects.reduce((sum, sub) => sum + (sub.credits || 0), 0);
   }, [subjects]);
 
-  // Live calculation stats
-  const enteredCount = useMemo(() => {
-    return subjects.filter((s) => grades[s.code] !== undefined && grades[s.code] !== null && !isNaN(grades[s.code])).length;
-  }, [subjects, grades]);
+  const gradeMaps = useMemo(
+    () => ({ fullGrades, partielGrades, finalGrades }),
+    [fullGrades, partielGrades, finalGrades]
+  );
 
-  const enteredCredits = useMemo(() => {
-    return subjects.reduce((sum, s) => {
-      const g = grades[s.code];
-      return (g !== undefined && g !== null && !isNaN(g)) ? sum + s.credits : sum;
-    }, 0);
-  }, [subjects, grades]);
-
-  const liveGpa = useMemo(() => {
-    if (enteredCredits === 0) return 0;
-    let weighted = 0;
-    subjects.forEach((s) => {
-      const g = grades[s.code];
-      if (g !== undefined && g !== null && !isNaN(g)) {
-        weighted += g * s.credits;
-      }
-    });
-    return (weighted / enteredCredits) / 5;
-  }, [subjects, grades, enteredCredits]);
-
-  const progressPercentage = subjects.length > 0 ? Math.round((enteredCount / subjects.length) * 100) : 0;
+  // Live calculation stats across active mode
+  const liveStats = useMemo(
+    () => computeLiveStats(subjects, calcMode, gradeMaps),
+    [subjects, calcMode, gradeMaps]
+  );
 
   // Handle Major Change
   const handleMajorChange = (majorKey: string) => {
@@ -163,40 +168,51 @@ export default function Home() {
       const firstSem = Object.keys(newMajor.years[firstYear])[0];
       setSelectedYear(firstYear);
       setSelectedSemester(firstSem);
-      setGrades({});
+      setFullGrades({});
+      setPartielGrades({});
+      setFinalGrades({});
+      setCalcResult(null);
     }
   };
 
-  // Handle Grade Change per subject
-  const handleGradeChange = (code: string, value: string) => {
-    if (value === '') {
-      setGrades((prev) => {
+  // Unified grade input handler
+  const updateGradeMap = (
+    setter: React.Dispatch<React.SetStateAction<Record<string, number>>>,
+    code: string,
+    value: string,
+    max: number
+  ) => {
+    const parsed = parseClampedGrade(value, max);
+    setter((prev) => {
+      if (parsed === undefined) {
         const copy = { ...prev };
         delete copy[code];
         return copy;
-      });
-      return;
-    }
-    let num = parseFloat(value);
-    if (num > 100) num = 100;
-    if (num < 0) num = 0;
-    setGrades((prev) => ({ ...prev, [code]: isNaN(num) ? 0 : num }));
+      }
+      return { ...prev, [code]: parsed };
+    });
+  };
+
+  const handleFullChange = (code: string, value: string) =>
+    updateGradeMap(setFullGrades, code, value, 100);
+
+  const handlePartielChange = (code: string, value: string) =>
+    updateGradeMap(setPartielGrades, code, value, 30);
+
+  const handleFinalChange = (code: string, value: string) =>
+    updateGradeMap(setFinalGrades, code, value, 70);
+
+  const handleSelectMode = (mode: CalculationMode) => {
+    setCalcMode(mode);
+    setShowModeModal(false);
+    setPageStep('input');
   };
 
   // Calculate Result
   const calculateResult = () => {
-    let totalWeighted = 0;
-    let creditsCount = 0;
-
-    subjects.forEach((sub) => {
-      const grade = grades[sub.code] || 0;
-      totalWeighted += grade * sub.credits;
-      creditsCount += sub.credits;
-    });
-
-    if (creditsCount > 0) {
-      const scoreOn20 = (totalWeighted / creditsCount) / 5;
-      setFinalScoreOn20(scoreOn20);
+    const result = computeFinalResult(subjects, calcMode, gradeMaps);
+    if (result.totalCredits > 0) {
+      setCalcResult(result);
       setShowResultModal(true);
     }
   };
@@ -204,13 +220,18 @@ export default function Home() {
   // Reset entire simulator
   const handleResetCalculator = () => {
     setShowResultModal(false);
-    setGrades({});
+    setFullGrades({});
+    setPartielGrades({});
+    setFinalGrades({});
+    setCalcResult(null);
     setPageStep('select');
     setSearchTerm('');
   };
 
   // Save Simulation to LocalStorage
   const handleSaveSimulation = () => {
+    if (!calcResult) return;
+
     const newSim: SavedSimulation = {
       id: Date.now().toString(),
       date: new Date().toLocaleDateString(lang === 'FR' ? 'fr-FR' : 'en-US', {
@@ -222,10 +243,13 @@ export default function Home() {
       majorName: currentMajor.name,
       year: safeYear,
       semester: safeSemester,
-      gpa: finalScoreOn20,
-      totalCredits,
-      isPassing: finalScoreOn20 >= 10,
-      grades: { ...grades },
+      mode: calcResult.mode,
+      gpa: calcResult.scoreOn20,
+      totalCredits: calcResult.totalCredits,
+      isPassing: calcResult.scoreOn20 >= 10,
+      grades: { ...fullGrades },
+      partielGrades: { ...partielGrades },
+      finalGrades: { ...finalGrades },
     };
 
     const updated = [newSim, ...savedSimulations];
@@ -262,10 +286,12 @@ export default function Home() {
     }));
   }, [semestersList]);
 
-  // Calculate live weighted score for stats
-  const currentWeightedTotal = useMemo(() => {
-    return subjects.reduce((sum, sub) => sum + ((grades[sub.code] || 0) * sub.credits), 0);
-  }, [subjects, grades]);
+  const modeSwitcherTabs: { mode: CalculationMode; label: string; sub: string }[] = [
+    { mode: 'partiel', label: t.modePartielShort, sub: '30% (/30)' },
+    { mode: 'final', label: t.modeFinalShort, sub: '70% (/70)' },
+    { mode: 'both', label: t.modeBothShort, sub: '30% + 70%' },
+    { mode: 'full', label: t.modeFullShort, sub: '/100' },
+  ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: 'var(--bg-body)' }}>
@@ -397,7 +423,7 @@ export default function Home() {
                     fontSize: '0.96rem',
                     fontWeight: 800,
                   }}
-                  onClick={() => setPageStep('input')}
+                  onClick={() => setShowModeModal(true)}
                 >
                   <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -441,9 +467,19 @@ export default function Home() {
                       <span className="badge subject">{safeYear}</span>
                       <span className="badge sem">{safeSemester}</span>
                       <span className="badge code">{totalCredits} {t.credits}</span>
-                      {enteredCount > 0 && (
-                        <span className="live-gpa-badge">
-                          {t.projectedGpa}: {liveGpa.toFixed(2)} / 20
+                      {liveStats.enteredCredits > 0 && (
+                        <span className="live-gpa-badge" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {t.projectedGpa}: {liveStats.liveGpaOn20.toFixed(2)} / 20
+                        </span>
+                      )}
+                      {calcMode === 'partiel' && liveStats.liveAvgPartielOn30 !== null && (
+                        <span className="badge sem" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {t.partielInputLabel}: {formatScore(liveStats.liveAvgPartielOn30)} / 30
+                        </span>
+                      )}
+                      {calcMode === 'final' && liveStats.liveAvgFinalOn70 !== null && (
+                        <span className="badge sem" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {t.finalInputLabel}: {formatScore(liveStats.liveAvgFinalOn70)} / 70
                         </span>
                       )}
                     </div>
@@ -453,6 +489,7 @@ export default function Home() {
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => setPageStep('select')}
                     className="btn-preview"
                     style={{ height: '38px', fontSize: '0.85rem', padding: '0 14px', flexShrink: 0 }}
@@ -464,14 +501,31 @@ export default function Home() {
                   </button>
                 </div>
 
+                {/* Quick Mode Switcher */}
+                <div className="segmented-control mode-segmented-control" role="tablist" aria-label={t.calculationModeLabel}>
+                  {modeSwitcherTabs.map((tab) => (
+                    <button
+                      key={tab.mode}
+                      type="button"
+                      role="tab"
+                      aria-selected={calcMode === tab.mode}
+                      onClick={() => setCalcMode(tab.mode)}
+                      className={calcMode === tab.mode ? 'active' : ''}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="mode-segmented-sub">{tab.sub}</span>
+                    </button>
+                  ))}
+                </div>
+
                 {/* Progress Bar & Counter */}
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                    <span>{enteredCount} / {subjects.length} {t.gradesEntered}</span>
-                    <span>{progressPercentage}%</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                    <span>{liveStats.enteredFieldsCount} / {liveStats.totalFieldsCount} {t.gradesEntered}</span>
+                    <span>{liveStats.progressPercentage}%</span>
                   </div>
                   <div className="calc-progress-container">
-                    <div className="calc-progress-fill" style={{ width: `${progressPercentage}%` }} />
+                    <div className="calc-progress-fill" style={{ width: `${liveStats.progressPercentage}%` }} />
                   </div>
                 </div>
               </div>
@@ -515,8 +569,13 @@ export default function Home() {
                   <SubjectCard
                     key={sub.code}
                     subject={sub}
-                    grade={grades[sub.code]}
-                    onChange={handleGradeChange}
+                    mode={calcMode}
+                    fullGrade={fullGrades[sub.code]}
+                    partielGrade={partielGrades[sub.code]}
+                    finalGrade={finalGrades[sub.code]}
+                    onFullChange={handleFullChange}
+                    onPartielChange={handlePartielChange}
+                    onFinalChange={handleFinalChange}
                     lang={lang}
                   />
                 ))}
@@ -610,13 +669,22 @@ export default function Home() {
         </div>
       </main>
 
+      {/* Mode Selection Modal after Start Calculation */}
+      <ModeSelectModal
+        isOpen={showModeModal}
+        onClose={() => setShowModeModal(false)}
+        onSelectMode={handleSelectMode}
+        selectedMode={calcMode}
+        majorName={currentMajor.name}
+        periodLabel={`${safeYear} • ${safeSemester}`}
+        lang={lang}
+      />
+
       {/* Result Simulation Modal */}
       <ResultModal
         isOpen={showResultModal}
         onClose={() => setShowResultModal(false)}
-        finalScoreOn20={finalScoreOn20}
-        totalCredits={totalCredits}
-        totalWeightedScore={currentWeightedTotal}
+        result={calcResult}
         periodLabel={`${safeYear} • ${safeSemester}`}
         majorName={currentMajor.name}
         lang={lang}

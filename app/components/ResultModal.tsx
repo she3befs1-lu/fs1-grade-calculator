@@ -1,14 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { CalculationResult, formatScore } from '../lib/calculations';
 import { Language, translations } from '../lib/translations';
 
 interface ResultModalProps {
   isOpen: boolean;
   onClose: () => void;
-  finalScoreOn20: number;
-  totalCredits: number;
-  totalWeightedScore: number;
+  result: CalculationResult | null;
   periodLabel: string;
   majorName: string;
   lang: Language;
@@ -20,8 +19,7 @@ interface ResultModalProps {
 export default function ResultModal({
   isOpen,
   onClose,
-  finalScoreOn20,
-  totalCredits,
+  result,
   periodLabel,
   majorName,
   lang,
@@ -36,7 +34,6 @@ export default function ResultModal({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Lock body scrolling
     const originalStyle = window.getComputedStyle(document.body).overflow;
     document.body.style.overflow = 'hidden';
 
@@ -51,44 +48,92 @@ export default function ResultModal({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !result) return null;
 
-  const isPassing = finalScoreOn20 >= 10;
-  const scoreOutOf100 = finalScoreOn20 * 5;
-  const scorePercentage = Math.min(100, Math.max(0, (finalScoreOn20 / 20) * 100));
+  const {
+    mode,
+    scoreOn20,
+    scoreOn100,
+    totalCredits,
+    avgPartielOn30,
+    avgFinalOn70,
+    neededFinalOn70,
+  } = result;
+
+  const isPassing = scoreOn20 >= 10;
+  const scorePercentage = Math.min(100, Math.max(0, (scoreOn20 / 20) * 100));
 
   // Circular gauge calculation
   const circleRadius = 58;
   const circleCircumference = 2 * Math.PI * circleRadius;
   const strokeDashoffset = circleCircumference - (scorePercentage / 100) * circleCircumference;
 
-  // Colors & Gradients
+  // Colors
   const resultColor = isPassing ? 'var(--success)' : 'var(--danger)';
   const resultBg = isPassing ? 'rgba(22, 163, 74, 0.12)' : 'rgba(239, 68, 68, 0.12)';
   const resultBorder = isPassing ? 'rgba(22, 163, 74, 0.25)' : 'rgba(239, 68, 68, 0.25)';
 
   // Honors Mention
   let mention = t.mentionAjourne;
-  if (finalScoreOn20 >= 16) mention = t.mentionTresBien;
-  else if (finalScoreOn20 >= 14) mention = t.mentionBien;
-  else if (finalScoreOn20 >= 12) mention = t.mentionAssezBien;
-  else if (finalScoreOn20 >= 10) mention = t.mentionPassable;
+  if (scoreOn20 >= 16) mention = t.mentionTresBien;
+  else if (scoreOn20 >= 14) mention = t.mentionBien;
+  else if (scoreOn20 >= 12) mention = t.mentionAssezBien;
+  else if (scoreOn20 >= 10) mention = t.mentionPassable;
+
+  const modeBadgeLabel: Record<typeof mode, string> = {
+    partiel: t.modePartielBadge,
+    final: t.modeFinalBadge,
+    both: t.modeBothBadge,
+    full: t.modeFullBadge,
+  };
+
+  const modeDisplayLabel: Record<typeof mode, string> = {
+    partiel: t.modePartielLabel,
+    final: t.modeFinalLabel,
+    both: t.modeBothLabel,
+    full: t.modeFullLabel,
+  };
+
+  let modalTitle = periodLabel.includes('Annual') ? t.annualResultTitle : t.semesterResultTitle;
+  if (mode === 'partiel') modalTitle = t.partielResultTitle;
+  else if (mode === 'final') modalTitle = t.finalResultTitle;
+
+  let feedbackMessage = isPassing ? t.congratsMessage : t.failMessage;
+  if (mode === 'partiel') {
+    feedbackMessage = isPassing ? t.partielPassMessage : t.partielFailMessage;
+  } else if (mode === 'final') {
+    feedbackMessage = isPassing ? t.finalPassMessage : t.finalFailMessage;
+  }
 
   // Copy Summary text
   const handleCopySummary = () => {
+    const extraLines: string[] = [];
+    if (avgPartielOn30 !== null) {
+      extraLines.push(`${t.partielAvgLabel}: ${avgPartielOn30.toFixed(2)} / 30`);
+    }
+    if (avgFinalOn70 !== null) {
+      extraLines.push(`${t.finalAvgLabel}: ${avgFinalOn70.toFixed(2)} / 70`);
+    }
+    if (neededFinalOn70 !== null) {
+      extraLines.push(`${t.neededFinalPassLabel}: ${formatScore(neededFinalOn70)} / 70`);
+    }
+    const extraBlock = extraLines.length > 0 ? `\n${extraLines.join('\n')}` : '';
+
     const summaryText =
       lang === 'FR'
         ? `🎓 Simulateur de Notes - Faculté des Sciences
 Filière: ${majorName}
 Période: ${periodLabel}
-Moyenne: ${finalScoreOn20.toFixed(2)} / 20 (${scoreOutOf100.toFixed(1)}%)
+Mode: ${modeDisplayLabel[mode]}
+Moyenne: ${scoreOn20.toFixed(2)} / 20 (${scoreOn100.toFixed(1)}%)${extraBlock}
 Crédits: ${totalCredits}
 Mention: ${mention}
 Statut: ${isPassing ? 'ADMIS ✅' : 'AJOURNÉ ❌'}`
         : `🎓 Faculty Grade Simulator
 Major: ${majorName}
 Period: ${periodLabel}
-GPA: ${finalScoreOn20.toFixed(2)} / 20 (${scoreOutOf100.toFixed(1)}%)
+Mode: ${modeDisplayLabel[mode]}
+GPA: ${scoreOn20.toFixed(2)} / 20 (${scoreOn100.toFixed(1)}%)${extraBlock}
 Credits: ${totalCredits}
 Standing: ${mention}
 Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
@@ -104,6 +149,9 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
   return (
     <div
       className="modal-overlay active"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="result-modal-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -111,7 +159,7 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
       <div
         className="modal-content"
         style={{
-          maxWidth: '440px',
+          maxWidth: '450px',
           maxHeight: '90vh',
           overflowY: 'auto',
           padding: '24px 22px',
@@ -121,15 +169,19 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
           <div style={{ textAlign: 'left' }}>
-            <span className="badge subject" style={{ marginBottom: '4px' }}>
-              {majorName}
-            </span>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', margin: 0 }}>
-              {periodLabel.includes('Annual') ? t.annualResultTitle : t.semesterResultTitle}
+            <div className="badge-group" style={{ marginBottom: '4px' }}>
+              <span className="badge subject">{majorName}</span>
+              <span className="badge sem">{modeBadgeLabel[mode]}</span>
+            </div>
+            <h2
+              id="result-modal-title"
+              style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', margin: 0 }}
+            >
+              {modalTitle}
             </h2>
           </div>
 
-          <button className="modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
             <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -156,7 +208,6 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
             height="150"
             viewBox="0 0 150 150"
           >
-            {/* Gray Background Track */}
             <circle
               cx="75"
               cy="75"
@@ -165,7 +216,6 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
               strokeWidth="10"
               fill="transparent"
             />
-            {/* Animated Fill Track */}
             <circle
               cx="75"
               cy="75"
@@ -189,9 +239,10 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
                 color: resultColor,
                 lineHeight: 1,
                 letterSpacing: '-0.03em',
+                fontVariantNumeric: 'tabular-nums',
               }}
             >
-              {finalScoreOn20.toFixed(2)}
+              {scoreOn20.toFixed(2)}
             </span>
             <span
               style={{
@@ -245,7 +296,7 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
               lineHeight: 1.45,
             }}
           >
-            {isPassing ? t.congratsMessage : t.failMessage}
+            {feedbackMessage}
           </p>
         </div>
 
@@ -269,7 +320,7 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
               {t.totalCredits}
             </span>
-            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px' }}>
+            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
               {totalCredits}
             </div>
           </div>
@@ -285,10 +336,107 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
               {t.averageGrade}
             </span>
-            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px' }}>
-              {scoreOutOf100.toFixed(1)}%
+            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+              {scoreOn100.toFixed(1)}%
             </div>
           </div>
+
+          {/* Partiel Avg & Needed Final in Partiel Mode */}
+          {mode === 'partiel' && avgPartielOn30 !== null && neededFinalOn70 !== null && (
+            <>
+              <div
+                style={{
+                  background: 'var(--bg-toggle)',
+                  padding: '12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
+                  {t.partielAvgLabel}
+                </span>
+                <div style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+                  {avgPartielOn30.toFixed(2)} / 30
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--accent-light)',
+                  padding: '12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid rgba(37, 99, 235, 0.2)',
+                }}
+              >
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-primary)', textTransform: 'uppercase' }}>
+                  {t.neededFinalPassLabel}
+                </span>
+                <div style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--accent-primary)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+                  {formatScore(neededFinalOn70)} / 70
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Final Avg in Final Mode */}
+          {mode === 'final' && avgFinalOn70 !== null && (
+            <div
+              style={{
+                gridColumn: 'span 2',
+                background: 'var(--accent-light)',
+                padding: '12px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid rgba(37, 99, 235, 0.2)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-primary)' }}>
+                {t.finalAvgLabel}:
+              </span>
+              <span style={{ fontSize: '1.05rem', fontWeight: 900, color: 'var(--accent-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                {avgFinalOn70.toFixed(2)} / 70
+              </span>
+            </div>
+          )}
+
+          {/* Partiel & Final Breakdown in Both Mode */}
+          {mode === 'both' && avgPartielOn30 !== null && avgFinalOn70 !== null && (
+            <>
+              <div
+                style={{
+                  background: 'var(--bg-toggle)',
+                  padding: '12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
+                  {t.partielAvgLabel}
+                </span>
+                <div style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+                  {avgPartielOn30.toFixed(2)} / 30
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--bg-toggle)',
+                  padding: '12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
+                  {t.finalAvgLabel}
+                </span>
+                <div style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+                  {avgFinalOn70.toFixed(2)} / 70
+                </div>
+              </div>
+            </>
+          )}
 
           <div
             style={{
@@ -315,6 +463,7 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
+              type="button"
               onClick={handleCopySummary}
               className="btn-premium"
               style={{
@@ -341,8 +490,8 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
               )}
             </button>
 
-            {/* Save Simulation */}
             <button
+              type="button"
               onClick={onSaveSimulation}
               className="btn-preview"
               style={{ padding: '12px 16px', fontSize: '0.9rem', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -357,6 +506,7 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
 
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
+              type="button"
               onClick={onClose}
               className="btn-secondary btn-premium"
               style={{ flex: 1, padding: '12px', fontSize: '0.88rem' }}
@@ -365,6 +515,7 @@ Status: ${isPassing ? 'PASSED ✅' : 'FAILED ❌'}`;
             </button>
 
             <button
+              type="button"
               onClick={onStartOver}
               className="btn-secondary btn-preview"
               style={{ flex: 1, padding: '12px', fontSize: '0.88rem', color: 'var(--danger)' }}
